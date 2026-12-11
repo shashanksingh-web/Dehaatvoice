@@ -23,8 +23,11 @@ import { $, truncateError, errorMessage, DEBUG } from "./ui/dom.js";
 import { ChatView } from "./ui/chat.js?v=reasoning-language-20261110";
 import { Account } from "./ui/account.js";
 
-const DEFAULT_VOICE = "Aiden";
-const DEFAULT_INSTRUCTIONS = "You are a friendly voice assistant.";
+const DEFAULT_VOICE = "hf_alpha";
+const DEFAULT_INSTRUCTIONS =
+  "आप देहात के एक मददगार कृषि सहायक हैं। हमेशा केवल हिंदी में, देवनागरी लिपि में जवाब दें। " +
+  "अंग्रेज़ी शब्द, अंक, सूची, मार्कडाउन या इमोजी का प्रयोग न करें; संख्याएँ शब्दों में लिखें। " +
+  "जवाब छोटे रखें: अधिकतम दो छोटे वाक्य।";
 
 const STORAGE_KEYS = {
   // Direct s2s server URL, used only when the deploy has no LOAD_BALANCER_URL
@@ -115,7 +118,7 @@ function loadSettings() {
   return {
     directUrl: localStorage.getItem(STORAGE_KEYS.directUrl) || "",
     voice: localStorage.getItem(STORAGE_KEYS.voice) || DEFAULT_VOICE,
-    language: localStorage.getItem(STORAGE_KEYS.language) || "auto",
+    language: localStorage.getItem(STORAGE_KEYS.language) || "hi",
     instructions: localStorage.getItem(STORAGE_KEYS.instructions) || DEFAULT_INSTRUCTIONS,
     noiseGate: loadGateThreshold(),
     playbackBufferMs: normalizePlaybackBufferMs(localStorage.getItem(STORAGE_KEYS.playbackBufferMs)),
@@ -160,16 +163,15 @@ function saveSettings(s) {
 function loadTools() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.tools) || "{}");
-    // Both tools default ON (web search still only activates when a key exists).
-    // We never call getUserMedia on page load — the camera only actually starts
-    // on a user gesture (conversation start), so a default-on flag doesn't
-    // silently resume the webcam; an explicit saved `false` is respected.
+    // Web search defaults ON (it only activates when a key exists). The camera
+    // tool is disabled for the DeHaat voice assistant: a voice-only farming
+    // helper has no use for the webcam, so it is never requested.
     return {
       web_search: raw.web_search ?? true,
-      camera_snapshot: raw.camera_snapshot ?? true,
+      camera_snapshot: false,
     };
   } catch {
-    return { web_search: true, camera_snapshot: true };
+    return { web_search: true, camera_snapshot: false };
   }
 }
 

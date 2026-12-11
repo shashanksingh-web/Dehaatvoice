@@ -36,6 +36,11 @@ class LocalAudioArguments:
     local_audio_block_mic_during_playback: bool = option(
         False, "Pause local microphone capture while audio is playing. Disabled by default so barge-in works."
     )
+    local_audio_push_to_talk: bool = option(
+        False,
+        "Keep the microphone off until Enter is pressed in the terminal; listen to one question, answer it, "
+        "then wait for the next Enter. Needs an interactive terminal. Disabled by default.",
+    )
     local_audio_vad_threshold: Optional[float] = option(
         None, "Session VAD threshold from 0 to 1 sent by the local client. Defaults to the server's --thresh."
     )

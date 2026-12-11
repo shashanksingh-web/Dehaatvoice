@@ -35,6 +35,7 @@ from rich.console import Console
 from websockets.exceptions import ConnectionClosed
 
 from speech_to_speech.api.openai_realtime.echo_canceller import EchoCanceller
+from speech_to_speech.api.openai_realtime.push_to_talk import PushToTalk, has_terminal_keys
 from speech_to_speech.api.openai_realtime.tool_followup import (
     TOOL_FOLLOWUP_BATCH_PENDING,
     TOOL_FOLLOWUP_COVERED,
@@ -81,6 +82,7 @@ class RealtimeAudioClientConfig:
     print_json: bool = False
     verbose: bool = False
     block_mic_during_playback: bool = False
+    push_to_talk: bool = False
     vad_threshold: Optional[float] = None
     interrupt_response: bool = True
     echo_cancellation: bool = False
@@ -97,6 +99,10 @@ class RealtimeAudioClientConfig:
             raise ValueError("vad_threshold must be a number between 0 and 1")
         if self.echo_cancellation and self.block_mic_during_playback:
             raise ValueError("Echo cancellation cannot be combined with blocking the microphone during playback")
+        if self.echo_cancellation and self.push_to_talk:
+            # Push-to-talk keeps the microphone closed during replies, so it needs no
+            # canceller, and it reads playback state the echo-cancelling worker hides.
+            raise ValueError("Echo cancellation cannot be combined with push-to-talk")
         if any(not isinstance(voice, str) or not voice.strip() for voice in self.voice_choices):
             raise ValueError("voice_choices must contain non-empty voice names")
         self.voice_choices = list(dict.fromkeys(self.voice_choices))
@@ -401,6 +407,7 @@ class _FriendlyEventRenderer:
         self.conversation_only = conversation_only
         self.console = console or Console(highlight=False, markup=False, soft_wrap=True)
         self.ready_announced = False
+        self.ready_message = "Ready — start speaking."
         # Input transcription events can arrive out of order across items.
         self.user_transcript_by_item: dict[str | None, str] = {}
         self.user_snapshot_by_item: dict[str | None, str] = {}
@@ -454,7 +461,7 @@ class _FriendlyEventRenderer:
 
     def announce_ready(self) -> None:
         if self.conversation_only and not self.ready_announced:
-            self.print_conversation("Ready — start speaking.", style="cyan")
+            self.print_conversation(self.ready_message, style="cyan")
             self.ready_announced = True
 
     def render_live_user_text(self, text: str, *, final: bool = False) -> None:
@@ -1500,6 +1507,17 @@ async def _run_audio_session(
 
     voices = VoiceSelection(conn, config, renderer.show_status) if len(config.voice_choices) > 1 else None
 
+    push_to_talk: PushToTalk | None = None
+    if config.push_to_talk:
+        if isinstance(playback, PlaybackBuffer) and has_terminal_keys():
+            push_to_talk = PushToTalk(playback_active=playback.is_active, show=renderer.show_status)
+            renderer.ready_message = "Ready — press Enter to speak."
+        else:
+            renderer.print_conversation(
+                "Push-to-talk needs an interactive terminal; listening hands-free instead.", style="red"
+            )
+    push_to_talk_prompted = False
+
     async def select_voices() -> None:
         assert voices is not None
         try:
@@ -1524,6 +1542,8 @@ async def _run_audio_session(
                 if worker is None:
                     raise
                 await worker.wait_for_failure()
+            if push_to_talk is not None:
+                chunk = push_to_talk.gate(chunk)
             await conn.send(
                 {
                     "type": "input_audio_buffer.append",
@@ -1561,6 +1581,7 @@ async def _run_audio_session(
                 )
 
     async def receive_events() -> None:
+        nonlocal push_to_talk_prompted
         while worker is not None and not worker._ready.is_set():
             await asyncio.sleep(0.01)
         while not stop_event.is_set():
@@ -1575,6 +1596,11 @@ async def _run_audio_session(
                 print_json=config.print_json,
                 interrupt_response=config.interrupt_response,
             )
+            if push_to_talk is not None:
+                push_to_talk.handle_event(event)
+                if event.type == "session.updated" and not push_to_talk_prompted:
+                    push_to_talk_prompted = True
+                    push_to_talk.prompt()
 
     streams = ExitStack()
     tasks: set[asyncio.Task[Any]] = set()
@@ -1587,9 +1613,12 @@ async def _run_audio_session(
             asyncio.create_task(_wait_for_stop(stop_event)),
             asyncio.create_task(tool_calls.wait_for_failure()),
         }
+        if push_to_talk is not None:
+            tasks.add(asyncio.create_task(push_to_talk.run(stop_event)))
         if voices is not None:
             voices.announce()
-            if has_terminal_arrows():
+            # Both controls read the terminal; push-to-talk owns it when enabled.
+            if has_terminal_arrows() and push_to_talk is None:
                 renderer.print_conversation(
                     "Use ←/→ or ↑/↓ to change voice; changes apply between replies. Ctrl+C stops.", style="cyan"
                 )

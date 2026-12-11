@@ -14,6 +14,7 @@ from speech_to_speech.pipeline.console import console
 from speech_to_speech.pipeline.handler_types import STTIn, STTOut
 from speech_to_speech.pipeline.messages import PartialTranscription, Transcription
 from speech_to_speech.STT.base_stt_handler import BaseSTTHandler
+from speech_to_speech.utils.mlx_lock import MLXLockContext
 from speech_to_speech.utils.utils import TORCH_DEVICES, resolve_device
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,8 @@ class Qwen3ASRSTTHandler(BaseSTTHandler):
     last final turn instead. A forced language is passed on every request.
     """
 
+    use_mlx = False
+
     def setup(
         self,
         model_name: str = DEFAULT_MODEL,
@@ -74,12 +77,23 @@ class Qwen3ASRSTTHandler(BaseSTTHandler):
         revision: Optional[str] = None,
     ) -> None:
         logger.info("Loading Qwen3-ASR STT model: %s", model_name)
-        self.device = resolve_device(device, TORCH_DEVICES, "Qwen3-ASR")
-        self.torch_dtype = resolve_torch_dtype(torch_dtype, self.device)
         self.prompt = prompt or None
         self.gen_kwargs = dict(gen_kwargs or {})
         self.configure_language(language)
 
+        # MLX conversions run through mlx-audio on Apple Silicon. Transformers on MPS
+        # took ~2.2 s for a 4 s clip (8 s+ under memory pressure); MLX takes ~0.65 s.
+        self.use_mlx = model_name.startswith("mlx-community/")
+        if self.use_mlx:
+            from mlx_audio.stt.utils import load_model
+
+            self.device = "mlx"
+            self.model = load_model(model_name)
+            self.warmup()
+            return
+
+        self.device = resolve_device(device, TORCH_DEVICES, "Qwen3-ASR")
+        self.torch_dtype = resolve_torch_dtype(torch_dtype, self.device)
         self.processor = transformers.AutoProcessor.from_pretrained(model_name, revision=revision)
         if self.prompt and not _accepts_prompt(self.processor):
             logger.warning("Ignoring the Qwen3-ASR prompt: passing context needs transformers>=5.15.1.")
@@ -109,6 +123,8 @@ class Qwen3ASRSTTHandler(BaseSTTHandler):
 
     def _transcribe(self, audio: np.ndarray, language: Optional[str]) -> tuple[str, Optional[str]]:
         """Run one generation. Return the text and the language name the model identified (auto mode only)."""
+        if self.use_mlx:
+            return self._transcribe_mlx(audio, language)
         request: dict[str, Any] = {"audio": audio}
         if language is not None:
             request["language"] = language
@@ -125,6 +141,26 @@ class Qwen3ASRSTTHandler(BaseSTTHandler):
         parsed = self.processor.decode(generated_ids, return_format="parsed")[0]
         detected = parsed.get("language") if isinstance(parsed, dict) else None
         return text, detected
+
+    def _transcribe_mlx(self, audio: np.ndarray, language: Optional[str]) -> tuple[str, Optional[str]]:
+        # The MLX model takes language names ("Hindi"), not ISO codes.
+        language_name = LANGUAGE_CODE_TO_NAME.get(language, language) if language is not None else None
+        gen_kwargs = dict(self.gen_kwargs)
+        # mlx-audio names the Transformers ``max_new_tokens`` limit ``max_tokens``; unknown
+        # keys are swallowed silently, which would let a looping decode run to 8192 tokens.
+        if "max_new_tokens" in gen_kwargs:
+            gen_kwargs["max_tokens"] = gen_kwargs.pop("max_new_tokens")
+        with MLXLockContext(handler_name=self.__class__.__name__):
+            result = self.model.generate(
+                audio, language=language_name, system_prompt=self.prompt, verbose=False, **gen_kwargs
+            )
+        text = (getattr(result, "text", "") or "").strip()
+        if language == "hi":
+            # Quantized checkpoints sometimes end Hindi with the CJK full stop.
+            text = text.replace("。", "।")
+        if language is not None:
+            return text, None
+        return text, getattr(result, "language", None)
 
     def _final_language_code(
         self,

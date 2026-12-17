@@ -1,6 +1,7 @@
 import base64
 import io
 import re
+import unicodedata
 from collections.abc import Callable
 from datetime import datetime, tzinfo
 from typing import Optional
@@ -166,7 +167,23 @@ def remove_unspeechable(text: str) -> str:
     remove_markdown), so callers apply it separately once a full sentence exists.
     """
     text = text.translate(SMART_PUNCT_TRANSLATION)
-    return SPEECHABLE_PATTERN.sub("", text)
+    return SPEECHABLE_PATTERN.sub(_keep_combining_mark, text)
+
+
+def _keep_combining_mark(match: re.Match[str]) -> str:
+    # ``\w`` does not match combining marks, so without this the vowel signs
+    # and viramas of Indic scripts (e.g. Hindi ि ी ं ्) would be stripped,
+    # turning "नहीं मिली" into "नह मल". Emoji variation selectors are also
+    # combining marks; they are still dropped along with the emoji itself.
+    char = match.group(0)
+    if unicodedata.category(char) in ("Mn", "Mc") and not _is_variation_selector(char):
+        return char
+    return ""
+
+
+def _is_variation_selector(char: str) -> bool:
+    code = ord(char)
+    return 0xFE00 <= code <= 0xFE0F or 0xE0100 <= code <= 0xE01EF
 
 
 def format_language_instruction(lang_name: str) -> str:

@@ -24,6 +24,15 @@ def test_remove_unspeechable_keeps_text_and_drops_emoji() -> None:
     assert remove_unspeechable("Hello 👋 lobster 🦞") == "Hello  lobster "
 
 
+def test_remove_unspeechable_keeps_indic_vowel_signs() -> None:
+    text = "नहीं मिली? क्या आपका मतलब कुछ और से था।"
+    assert remove_unspeechable(text) == text
+
+
+def test_remove_unspeechable_drops_emoji_variation_selectors() -> None:
+    assert remove_unspeechable("Love ❤️ it 1️⃣") == "Love  it 1"
+
+
 def test_remove_unspeechable_keeps_chinese_punctuation() -> None:
     text = "你好，今天怎么样？很好！停顿；说明：一、二。"
     assert remove_unspeechable(text) == text

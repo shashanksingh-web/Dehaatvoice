@@ -2562,3 +2562,8 @@ body.cam-on .footer {
   .topbar-actions { gap: 12px; }
   .language-picker { width: 148px; }
 }
+
+/* DeHaat: camera tool disabled */
+#tool-cam-row[hidden],
+#tool-cam-hint[hidden],
+#cam-pip { display: none !important; }

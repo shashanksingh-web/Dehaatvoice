@@ -71,6 +71,14 @@ class MLXAudioWhisperSTTHandler(BaseSTTHandler):
                 "mlx-community/whisper-small": "openai/whisper-small",
                 "mlx-community/whisper-base": "openai/whisper-base",
                 "mlx-community/whisper-tiny": "openai/whisper-tiny",
+                # The published MLX conversions use a "-mlx" suffix and ship
+                # without processor files; without these entries they would
+                # fall back to the large-v3 processor (128 mel bins), which
+                # does not match the smaller models (80 mel bins).
+                "mlx-community/whisper-medium-mlx": "openai/whisper-medium",
+                "mlx-community/whisper-small-mlx": "openai/whisper-small",
+                "mlx-community/whisper-base-mlx": "openai/whisper-base",
+                "mlx-community/whisper-tiny-mlx": "openai/whisper-tiny",
             }
 
             # Get the appropriate processor model name

@@ -152,6 +152,12 @@ def parse_talk_arguments(argv: Sequence[str]) -> RealtimeAudioClientConfig:
         default=defaults.block_mic_during_playback,
     )
     parser.add_argument(
+        "--push-to-talk",
+        action="store_true",
+        default=defaults.push_to_talk,
+        help="Keep the microphone off until Enter is pressed; answer one question, then wait for the next Enter.",
+    )
+    parser.add_argument(
         "--vad-threshold",
         type=float,
         default=defaults.vad_threshold,
@@ -210,6 +216,7 @@ def parse_talk_arguments(argv: Sequence[str]) -> RealtimeAudioClientConfig:
         print_json=namespace.print_json,
         verbose=namespace.verbose,
         block_mic_during_playback=namespace.block_mic_during_playback,
+        push_to_talk=namespace.push_to_talk,
         vad_threshold=namespace.vad_threshold,
         interrupt_response=namespace.interrupt_response,
         echo_cancellation=namespace.echo_cancellation,

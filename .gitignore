@@ -233,3 +233,7 @@ uv.lock
 
 # JavaScript dependencies
 node_modules/
+
+# SE check-in call transcripts and the pilot SE list (personal data)
+calls/
+pilot_ses.csv

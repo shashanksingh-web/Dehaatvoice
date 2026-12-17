@@ -484,6 +484,7 @@ def test_explicit_scope_inventory():
         "print_json",
         "verbose",
         "block_mic_during_playback",
+        "push_to_talk",
         "vad_threshold",
         "interrupt_response",
         "echo_cancellation",

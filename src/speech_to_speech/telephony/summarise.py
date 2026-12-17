@@ -13,7 +13,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ def gemini_chat() -> ChatFn:
         model = os.environ.get("OPENROUTER_MODEL", "meta-llama/llama-3.1-8b-instruct")
 
     def chat(messages: list[dict[str, str]]) -> str:
-        reply = client.chat.completions.create(model=model, messages=messages, timeout=60)
+        reply = client.chat.completions.create(model=model, messages=cast(Any, messages), timeout=60)
         return reply.choices[0].message.content or ""
 
     return chat

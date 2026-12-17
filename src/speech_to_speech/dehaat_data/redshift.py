@@ -240,7 +240,7 @@ class DehaatData:
 
 
 # Gemini function declarations for the tools above (run inside the Gemini Live proxy).
-GEMINI_DECLARATIONS = [
+GEMINI_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "dehaat_se_summary",
         "description": (

@@ -147,7 +147,7 @@ class CallState:
     _seq: int = 0
     _chunk: int = 0
     _response_audio_bytes: int = 0
-    _chunker: Optional[OutboundChunker] = None
+    _chunker: OutboundChunker = field(init=False)
 
     def __post_init__(self) -> None:
         self._chunker = OutboundChunker(self.settings.phone_rate)
@@ -316,9 +316,10 @@ def create_app(
     chat_holder: dict[str, Optional[ChatFn]] = {"chat": chat}
 
     def get_chat() -> ChatFn:
-        if chat_holder["chat"] is None:
-            chat_holder["chat"] = gemini_chat()
-        return chat_holder["chat"]
+        chat_fn = chat_holder["chat"]
+        if chat_fn is None:
+            chat_fn = chat_holder["chat"] = gemini_chat()
+        return chat_fn
 
     @app.get("/health")
     def health() -> dict[str, Any]:

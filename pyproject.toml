@@ -154,6 +154,9 @@ asyncio_mode = "auto"
 required-version = ">=0.13.4"
 package = true
 prerelease = "allow"
+# With prereleases allowed, nemo_toolkit[asr] can resolve to wandb 0.13.0rc1, whose
+# pathtools dependency does not build on Python 3.12+ (no `imp` module).
+constraint-dependencies = ["wandb>=0.17"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

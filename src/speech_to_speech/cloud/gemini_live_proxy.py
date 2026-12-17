@@ -525,7 +525,7 @@ class LiveTranslator:
         r.message_id = _new_id("item")
         r.message_open = True
         r.resampler = StreamingFIR(GEMINI_OUTPUT_RATE, self.cfg.out_rate)
-        item = {
+        item: dict[str, Any] = {
             "id": r.message_id,
             "object": "realtime.item",
             "type": "message",
@@ -611,7 +611,7 @@ class LiveTranslator:
             {"type": "response.output_audio_transcript.done", "event_id": _event_id(), **base, "transcript": text}
         )
         item_status = "completed" if status == "completed" else "incomplete"
-        item = {
+        item: dict[str, Any] = {
             "id": r.message_id,
             "object": "realtime.item",
             "type": "message",
@@ -654,7 +654,7 @@ class LiveTranslator:
             arguments = json.dumps(call.get("args") or {}, ensure_ascii=False)
             self.tool_names[call_id] = name
             item_id = _new_id("item")
-            item = {
+            item: dict[str, Any] = {
                 "id": item_id,
                 "object": "realtime.item",
                 "type": "function_call",
@@ -872,8 +872,8 @@ def create_app(connect=_default_connect, data: Any = "auto") -> FastAPI:
                         logger.error("Gemini Live connect failed: %s", exc)
                         await to_client([LiveTranslator._error("server_error", f"Gemini Live connect failed: {exc}")])
                         continue
-                for message in gemini_msgs:
-                    await live["conn"].send(json.dumps(message))
+                for gemini_msg in gemini_msgs:
+                    await live["conn"].send(json.dumps(gemini_msg))
         except (WebSocketDisconnect, RuntimeError):
             pass
         except websockets.ConnectionClosed as exc:
